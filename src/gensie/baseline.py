@@ -5,6 +5,7 @@ from openai import OpenAI
 from gensie.agent import GenSIEAgent, Participant, ParticipantInfo, PipelineInfo
 from gensie.task import Task
 from gensie.lineByLine import LineAgent
+from gensie.selectLine import SelectAgent
 from dotenv import load_dotenv
 import logging
 
@@ -81,6 +82,7 @@ class OfficialParticipant(Participant):
         self.pipelines = {
             "baseline": BasicAgent(),
             "lineByLine": LineAgent(),
+            "selectLine": SelectAgent()
         }
 
     def get_info(self) -> ParticipantInfo:
@@ -94,7 +96,10 @@ class OfficialParticipant(Participant):
                 ),PipelineInfo(
                     name="liner",
                     description="Tries to parse the json programatically and fill each value with (hopefully) shorter prompts",
-                )
+                ),PipelineInfo(
+                    name="TF-IDF",
+                    description="Uses TF-IDF to extract the top-K sentences so small models stay focused",
+                ),
             ],
         )
 
