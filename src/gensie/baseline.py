@@ -4,12 +4,18 @@ from typing import Any, Dict
 from openai import OpenAI
 from gensie.agent import GenSIEAgent, Participant, ParticipantInfo, PipelineInfo
 from gensie.task import Task
+from gensie.lineByLine import LineAgent
 from dotenv import load_dotenv
-from logging import getLogger
+import logging
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+
 
 load_dotenv()
-logger = getLogger("gensie")
-
+logger = logging.getLogger("liner")
 
 class BasicAgent(GenSIEAgent):
     """
@@ -30,7 +36,7 @@ class BasicAgent(GenSIEAgent):
         Executes the extraction using OpenAI's response_format for strict schema compliance.
         """
         prompt = task.get_input_prompt()
-
+        logger.info(f"GEN PROMT {task.instruction}")
         # Call OpenAI with the task's JSON schema
         response = self.client.chat.completions.create(
             model=model,
@@ -54,6 +60,7 @@ class BasicAgent(GenSIEAgent):
         # Parse the structured JSON response
         try:
             content = response.choices[0].message.content
+            logger.info(f"GEN CONTENT {content}")
             return json.loads(content)
         except (json.JSONDecodeError, AttributeError, IndexError) as e:
             # Fallback for unexpected API errors
@@ -73,13 +80,12 @@ class OfficialParticipant(Participant):
         # Default pipeline using the reference BasicAgent
         self.pipelines = {
             "baseline": BasicAgent(),
-            # "pipeline2": MyCustomAgent(arg1, arg2...),
-            # "pipeline3": AnotherAgent(...),
+            "lineByLine": LineAgent(),
         }
 
     def get_info(self) -> ParticipantInfo:
         return ParticipantInfo(
-            team_name="GenSIE Baseline Team",
+            team_name="ElmoSillo",
             institution="Official",
             pipelines=[
                 PipelineInfo(
