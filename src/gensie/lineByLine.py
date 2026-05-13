@@ -1,6 +1,7 @@
 import os
 import json
 from typing import Any, Dict
+from pydantic import BaseModel
 from openai import OpenAI
 from gensie.agent import GenSIEAgent
 from gensie.task import Task
@@ -16,6 +17,8 @@ logging.basicConfig(
 load_dotenv()
 logger = logging.getLogger("liner")
 
+class Step(BaseModel):
+    output: str
 
 class LineAgent(GenSIEAgent):
     """
@@ -32,6 +35,10 @@ class LineAgent(GenSIEAgent):
         )
 
     def make_empty(self,schema:Dict[str, Any], defs:Dict[str, Any]=None) ->Dict[str,Any]:
+        """
+        Make a mock template with the same keys as the asked task, 
+        but with the description instead of the actual value
+        """
         if defs is None:
             defs = schema.get("$defs", {})
         schema_type = schema.get("type")
@@ -59,8 +66,8 @@ class LineAgent(GenSIEAgent):
 
         # enum handling
         if "enum" in schema:
-            schema_type = "class"
-            description = f"The {schema.get("title")}: {", ".join(schema["enum"])}"
+            schema_type = "option"
+            description = f"this list {schema.get("title")}: {", ".join(schema["enum"])}"
 
         
         if schema_type == "array":
@@ -68,47 +75,67 @@ class LineAgent(GenSIEAgent):
 
             schema_type =f"{item_schema.get("type")} array"
 
-        return  f"Extract a {schema_type} of {description}"
+        return  f"Extract a single {schema_type} of {description}"
+
+    
 
     def run(self, task: Task, model: str) -> Dict[str, Any]:
         """
         Executes the extraction using OpenAI's response_format for strict schema compliance.
         """
         prompt = task.get_input_prompt()
-        logger.info("INSTRUCTION "+task.instruction+"\\n"*5)
+        logger.info("INSTRUCTION "+task.instruction)
         #logger.info("INPUT "+task.input_text)
         #logger.info("SCHEMA "+str(type(task.target_schema))) # its a dict
         content = self.make_empty(task.target_schema)
         logger.info("CONTENT "+str(content))
         #logger.info("CONTENT TYPE "+str(type(content))) # its a dict
-        logger.info("RESPONSE "+str(json.dumps(content, ensure_ascii=False, indent=2)))
 
-        # Call OpenAI with the task's JSON schema
-        """
-        response = self.client.chat.completions.create(
-            model=model,
-            messages=[
-                {
-                    "role": "system",
-                    "content": "You are a precise data extraction agent.",
-                },
-                {"role": "user", "content": prompt},
-            ],
-            response_format={
-                "type": "json_schema",
-                "json_schema": {
-                    "name": "extraction",
-                    "schema": task.target_schema,
-                    "strict": True,
-                },
-            },
-        )
-        """
+        summary = self.client.chat.completions.create(
+                            model=model,
+                            messages=[
+                                {
+                                    "role": "system",
+                                    "content": "You are a precise and brief data extraction agent.",
+                                },{
+                                    "role": "system",
+                                    "content": "Select from the given text only the relevant information to answer accurately the instruction to later extraction process",
+                                },
+                                {"role": "user", "content": f"Instruction :{task.instruction}"},
+                                {"role": "user", "content": f"Text :{task.input_text}"},
+                            ],
+                        )
+        summary = summary.choices[0].message.content
+
+        for x, y in content.items():
+            logger.info("FOR "+x+" = "+y)
+            res = self.client.chat.completions.create(
+                            model=model,
+                            messages=[
+                                {
+                                    "role": "system",
+                                    "content": "You are a precise data extraction agent.",
+                                },{
+                                    "role": "system",
+                                    "content": "From the given input answer in plain txt brief strings, no explanation",
+                                },
+                                {
+                                    "role": "system",
+                                    "content": f"Text: {summary}",
+                                },
+                                {"role": "user", "content": y},
+                            ],
+                        )
+            content[x] = res.choices[0].message.content
+            logger.info("GENERETED "+content[x])
+            
+        response = json.dumps(content, ensure_ascii=False, indent=2)
+        logger.info("RESPONSE "+str(response))
         # Parse the structured JSON response
         try:
             #content = response.choices[0].message.content
             #return json.loads(content)
-            return json.loads(json.dumps(content, ensure_ascii=False, indent=2))
+            return json.loads(response)
         except (json.JSONDecodeError, AttributeError, IndexError) as e:
             # Fallback for unexpected API errors
             return {"error": f"Failed to parse model response: {str(e)}"}

@@ -91,9 +91,10 @@ class OfficialParticipant(Participant):
                 PipelineInfo(
                     name="baseline",
                     description="Standard OpenAI agent using structured outputs.",
-                ),
-                # Add descriptions for your other pipelines here:
-                # PipelineInfo(name="pipeline2", description="My advanced RAG agent"),
+                ),PipelineInfo(
+                    name="liner",
+                    description="Tries to parse the json programatically and fill each value with (hopefully) shorter prompts",
+                )
             ],
         )
 
